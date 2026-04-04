@@ -1,0 +1,10 @@
+[Unit]
+Description=Nginx web server
+
+[Container]
+Image=docker.io/nginx:latest
+PublishPort=8080:80
+Volume=nginx-data.volume:/usr/share/nginx/html:ro
+
+[Install]
+WantedBy=default.target

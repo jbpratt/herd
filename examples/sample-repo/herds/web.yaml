@@ -1,0 +1,7 @@
+apiVersion: v1alpha1
+kind: Herd
+name: web-stack
+quadlets:
+  - nginx.container
+  - nginx-data.volume
+  - node-exporter.container

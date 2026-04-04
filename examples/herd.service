@@ -1,0 +1,10 @@
+[Unit]
+Description=Herd - GitOps for Quadlets
+
+[Service]
+ExecStart=/usr/local/bin/herd sync --repo https://github.com/org/infra.git --herds web-stack --interval 30s
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
