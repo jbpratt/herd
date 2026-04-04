@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing/transport"
+	"github.com/go-git/go-git/v5/plumbing/transport/http"
+	"github.com/go-git/go-git/v5/plumbing/transport/ssh"
 	"github.com/jbpratt/herd/internal/sync"
 )
 
@@ -36,13 +39,16 @@ func runSync(args []string) error {
 	fs := flag.NewFlagSet("sync", flag.ExitOnError)
 
 	var (
-		repo       = fs.String("repo", "", "git repo URL (required)")
-		herds      = fs.String("herds", "", "comma-separated herd names to subscribe to (required)")
-		interval   = fs.Duration("interval", 30*time.Second, "poll interval")
-		once       = fs.Bool("once", false, "run once and exit")
-		dryRun     = fs.Bool("dry-run", false, "show what would change without applying")
-		branch     = fs.String("branch", "main", "git branch")
-		quadletDir = fs.String("quadlet-dir", defaultQuadletDir(), "target directory for quadlet files")
+		repo        = fs.String("repo", "", "git repo URL (required)")
+		herds       = fs.String("herds", "", "comma-separated herd names to subscribe to (required)")
+		interval    = fs.Duration("interval", 30*time.Second, "poll interval")
+		once        = fs.Bool("once", false, "run once and exit")
+		dryRun      = fs.Bool("dry-run", false, "show what would change without applying")
+		branch      = fs.String("branch", "main", "git branch")
+		quadletDir  = fs.String("quadlet-dir", defaultQuadletDir(), "target directory for quadlet files")
+		sshKey      = fs.String("ssh-key", "", "path to SSH private key for git auth")
+		gitUsername = fs.String("git-username", "", "username for HTTPS git auth")
+		gitPassword = fs.String("git-password", "", "password or token for HTTPS git auth")
 	)
 
 	fs.Parse(args)
@@ -59,6 +65,11 @@ func runSync(args []string) error {
 		herdList[i] = strings.TrimSpace(herdList[i])
 	}
 
+	auth, err := buildAuth(*sshKey, *gitUsername, *gitPassword)
+	if err != nil {
+		return fmt.Errorf("configuring git auth: %w", err)
+	}
+
 	cfg := sync.Config{
 		RepoURL:    *repo,
 		Branch:     *branch,
@@ -67,6 +78,7 @@ func runSync(args []string) error {
 		Interval:   *interval,
 		Once:       *once,
 		DryRun:     *dryRun,
+		Auth:       auth,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -86,6 +98,23 @@ func defaultQuadletDir() string {
 	return home + "/.config/containers/systemd"
 }
 
+func buildAuth(sshKeyPath, username, password string) (transport.AuthMethod, error) {
+	if sshKeyPath != "" {
+		keys, err := ssh.NewPublicKeysFromFile("git", sshKeyPath, "")
+		if err != nil {
+			return nil, fmt.Errorf("loading SSH key %s: %w", sshKeyPath, err)
+		}
+		return keys, nil
+	}
+	if username != "" || password != "" {
+		return &http.BasicAuth{
+			Username: username,
+			Password: password,
+		}, nil
+	}
+	return nil, nil
+}
+
 func usage() {
 	fmt.Fprintf(os.Stderr, `herd - GitOps for Quadlets
 
@@ -100,5 +129,8 @@ Flags:
   --dry-run           show what would change without applying
   --branch main       git branch (default main)
   --quadlet-dir PATH  target directory for quadlet files
+  --ssh-key PATH      path to SSH private key for git auth
+  --git-username STR  username for HTTPS git auth
+  --git-password STR  password or token for HTTPS git auth
 `)
 }
